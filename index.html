@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'">
 <title>HOF Card Assignment</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -614,6 +615,13 @@ const sb = createClient('https://xapjddhzjnumufmfwdiw.supabase.co', 'eyJhbGciOiJ
 
 const TIER_ORDER = ['A','B','C','D','E'];
 
+// Escape user-controlled values (set names, player names — some come from
+// custom_data, which any authenticated user can write) before innerHTML.
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 // ── IN-MEMORY DATA ──
 let SETS = [];       // {id, name, type, type_mult, vintage_sampler, topps_sampler}
 let APPEARANCES = [];// {id, player_name, war_rank, set_id, tier, first_tcs}
@@ -992,7 +1000,7 @@ function renderSetsList(){
     const badges = [];
     if(isVS(s)) badges.push('<span class="sr-badge vs">VS</span>');
     if(isTS(s)) badges.push('<span class="sr-badge ts">TS</span>');
-    if(st==='locked') badges.push(`<span class="sr-badge locked">✓ ${locks[si].playerName.split(' ').slice(-1)[0]}</span>`);
+    if(st==='locked') badges.push(`<span class="sr-badge locked">✓ ${esc(locks[si].playerName.split(' ').slice(-1)[0])}</span>`);
     if(st==='critical') badges.push('<span class="sr-badge critical">Critical</span>');
     if(st==='predecided') badges.push('<span class="sr-badge predecided">1 left</span>');
     if(st==='passed') badges.push('<span class="sr-badge passed">Passed</span>');
@@ -1002,7 +1010,7 @@ function renderSetsList(){
       : `<button class="row-pass-btn" data-pass-set="${si}" title="Pass on this set">Pass</button>`;
     return `<div class="set-row ${rowClass} ${isActive?'active-row':''}" data-si="${si}">
       <div class="sr-content">
-        <div class="sr-name ${st==='passed'?'dim':''}">${s.name}</div>
+        <div class="sr-name ${st==='passed'?'dim':''}">${esc(s.name)}</div>
         <div class="sr-meta">${badges.join('')}<span class="sr-cands">${candStr}</span></div>
       </div>
       ${passBtn}
@@ -1086,14 +1094,14 @@ function renderPlayersList(){
     const rowClass = st==='stranded'?'pr-stranded':st==='lastchance'?'pr-lastchance':
       st==='placed'?'pr-placed':st==='passed'?'pr-passed':'pr-available';
     const setsColor = st==='stranded'?'r':st==='lastchance'?'w':st==='placed'?'g':'';
-    const setsText = st==='placed'?`✓ ${SET_MAP[lockedPlayers[name]]?.name?.substring(0,18)||''}`:
+    const setsText = st==='placed'?`✓ ${esc(SET_MAP[lockedPlayers[name]]?.name?.substring(0,18)||'')}`:
       st==='stranded'?'No sets left':st==='passed'?'Passed':`${avail} set${avail!==1?'s':''}`;
     const passBtn = st === 'passed'
       ? `<button class="row-pass-btn restore" data-restore-player="${encodeURIComponent(name)}" title="Restore player">↩</button>`
       : `<button class="row-pass-btn" data-pass-player="${encodeURIComponent(name)}" title="Pass on this player">Pass</button>`;
     return `<div class="pl-row ${rowClass} ${isActive?'active-row':''}" data-pname="${encodeURIComponent(name)}">
       <div class="pr-content">
-        <div class="pr-name ${st==='passed'?'dim':''}">${name}</div>
+        <div class="pr-name ${st==='passed'?'dim':''}">${esc(name)}</div>
         <div class="pr-meta"><span class="pr-war">${wr?'#'+wr:'Unranked'}</span><span class="pr-sets ${setsColor}">${setsText}</span></div>
       </div>
       ${passBtn}
@@ -1158,7 +1166,7 @@ function makeCandCard(name, tier, war_rank, first_tcs, si, showSet, setName, set
   const compCount = candidatesForSet(si).filter(c=>c.name!==name&&lockedPlayers[c.name]===undefined).length;
   const altSets = availSetsForPlayer(name).filter(e=>e.setIdx!==si).length;
   const conflictText = taken
-    ? (playerLocked ? `Placed in: ${SET_MAP[lockedPlayers[name]]?.name?.substring(0,24)}` : `Set locked to ${locks[si]?.playerName}`)
+    ? (playerLocked ? `Placed in: ${esc(SET_MAP[lockedPlayers[name]]?.name?.substring(0,24))}` : `Set locked to ${esc(locks[si]?.playerName)}`)
     : isLockedHere ? 'Locked here'
     : `${compCount} other candidate${compCount!==1?'s':''} · ${altSets} other set${altSets!==1?'s':''} for player`;
   const conflictClass = compCount===0&&!taken&&!isLockedHere?'ok':compCount<=2?'warm':'ok';
@@ -1167,7 +1175,7 @@ function makeCandCard(name, tier, war_rank, first_tcs, si, showSet, setName, set
   if(ts) tags.push('<span class="cc-tag ts">TS</span>');
   if(first_tcs) tags.push('<span class="cc-tag ftcs">★ First TCS</span>');
   if(war_rank) tags.push(`<span class="cc-tag war">#${war_rank} WAR</span>`);
-  tags.push(`<span class="cc-tag type">${setType}</span>`);
+  tags.push(`<span class="cc-tag type">${esc(setType)}</span>`);
   let actions = '';
   if(isLockedHere) actions = `<button class="btn-unlock" data-unlock="${si}">Unlock</button>`;
   else if(!taken && !locks[si]) actions = `<button class="btn-lock" data-lock-si="${si}" data-lock-pn="${encodeURIComponent(name)}" data-lock-tier="${tier}">Lock</button>`;
@@ -1175,7 +1183,7 @@ function makeCandCard(name, tier, war_rank, first_tcs, si, showSet, setName, set
     data-cand-si="${si}" data-cand-pn="${encodeURIComponent(name)}" data-cand-tier="${tier}">
     <span class="cc-tier tier-${tier}">${tier}</span>
     <div class="cc-body">
-      <div class="cc-name">${showSet ? s?.name : name}</div>
+      <div class="cc-name">${esc(showSet ? s?.name : name)}</div>
       <div class="cc-tags">${tags.join('')}</div>
       <div class="cc-conflict ${conflictClass}">${conflictText}</div>
     </div>
@@ -1196,15 +1204,15 @@ function renderDecPanel_Set(si){
   const sorted = [...avail].sort((a,b)=>candPriority(a,si)-candPriority(b,si));
 
   let banner = '';
-  if(st==='locked') banner=`<div style="background:#0f2318;border:1px solid #16a34a;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#4ade80;font-weight:600">✓ Locked — ${locks[si].playerName} (Tier ${locks[si].tier})<button class="btn-unlock" style="margin-left:10px" data-unlock="${si}">Unlock</button></div>`;
+  if(st==='locked') banner=`<div style="background:#0f2318;border:1px solid #16a34a;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#4ade80;font-weight:600">✓ Locked — ${esc(locks[si].playerName)} (Tier ${esc(locks[si].tier)})<button class="btn-unlock" style="margin-left:10px" data-unlock="${si}">Unlock</button></div>`;
   if(st==='critical') banner=`<div style="background:#450a0a;border:1px solid #dc2626;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#f87171;font-weight:600">🔴 Critical — all candidates taken by other sets</div>`;
   if(st==='passed') banner=`<div style="background:#1e2535;border:1px solid #334155;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#64748b;font-weight:600">Passed — <button class="btn-skip" data-restore-set="${si}">Restore</button></div>`;
 
   let html = `${banner}
     <div style="font-size:0.7rem;color:#64748b;margin-bottom:4px">
-      ${s.type}${isVS(s)?' · <span style="color:#60a5fa">Vintage Sampler</span>':''}${isTS(s)?' · <span style="color:#c084fc">Topps Sampler</span>':''}
+      ${esc(s.type)}${isVS(s)?' · <span style="color:#60a5fa">Vintage Sampler</span>':''}${isTS(s)?' · <span style="color:#c084fc">Topps Sampler</span>':''}
     </div>
-    <div style="font-size:1.1rem;font-weight:800;color:#f8fafc;margin-bottom:12px">${s.name}</div>`;
+    <div style="font-size:1.1rem;font-weight:800;color:#f8fafc;margin-bottom:12px">${esc(s.name)}</div>`;
 
   if(st === 'locked'){
     const lk = locks[si];
@@ -1230,13 +1238,13 @@ function renderDecPanel_Player(name){
   const st = getPlayerStatus(name);
 
   let banner = '';
-  if(st==='placed') banner=`<div style="background:#0f2318;border:1px solid #16a34a;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#4ade80;font-weight:600">✓ Placed in: ${SET_MAP[lockedPlayers[name]]?.name}</div>`;
+  if(st==='placed') banner=`<div style="background:#0f2318;border:1px solid #16a34a;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#4ade80;font-weight:600">✓ Placed in: ${esc(SET_MAP[lockedPlayers[name]]?.name)}</div>`;
   if(st==='stranded') banner=`<div style="background:#450a0a;border:1px solid #dc2626;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#f87171;font-weight:600">⚠ Stranded — all sets taken</div>`;
   if(st==='passed') banner=`<div style="background:#1e2535;border:1px solid #334155;border-radius:6px;padding:8px 11px;margin-bottom:12px;font-size:0.72rem;color:#64748b;font-weight:600">Passed — <button class="btn-skip" data-restore-player="${encodeURIComponent(name)}">Restore</button></div>`;
 
   panel.innerHTML = `${banner}
     <div style="font-size:0.7rem;color:#64748b;margin-bottom:4px">${wr?'WAR Rank #'+wr:'Unranked'} · ${entries.length} set appearance${entries.length!==1?'s':''}</div>
-    <div style="font-size:1.1rem;font-weight:800;color:#f8fafc;margin-bottom:12px">${name}</div>
+    <div style="font-size:1.1rem;font-weight:800;color:#f8fafc;margin-bottom:12px">${esc(name)}</div>
     <div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#334155;margin-bottom:8px">Set Options</div>
     ${entries.map(e=>makeCandCard(name,e.tier,e.war_rank,e.first_tcs,e.setIdx,true,e.set,e.type,e.vs,e.ts)).join('')}`;
 
@@ -1332,9 +1340,9 @@ function renderConseq(cand){
     const badgeCls=item.after===0?'crit':item.after===1&&item.before>1?'force':'red';
     const badgeText=item.after===0?'Critical':item.after===1&&item.before>1?'Forced':`${item.before}→${item.after}`;
     const vsBadge=item.vs?'<span class="cc-tag vs" style="font-size:0.55rem">VS</span>':item.ts?'<span class="cc-tag ts" style="font-size:0.55rem">TS</span>':'';
-    const candsHtml=item.cands.slice(0,4).map(c=>`<div class="cn-cand-row" data-cn-si="${item.setIdx}" data-cn-pn="${encodeURIComponent(c.name)}" data-cn-tier="${c.tier}"><span class="cn-tier tier-${c.tier}">${c.tier}</span><span class="cn-cand-name">${c.name}</span><span class="cn-cand-war">${c.war_rank?'#'+c.war_rank:''}</span>${c.first_tcs?'<span style="color:#f59e0b;font-size:0.58rem">★</span>':''}</div>`).join('');
+    const candsHtml=item.cands.slice(0,4).map(c=>`<div class="cn-cand-row" data-cn-si="${item.setIdx}" data-cn-pn="${encodeURIComponent(c.name)}" data-cn-tier="${c.tier}"><span class="cn-tier tier-${c.tier}">${c.tier}</span><span class="cn-cand-name">${esc(c.name)}</span><span class="cn-cand-war">${c.war_rank?'#'+c.war_rank:''}</span>${c.first_tcs?'<span style="color:#f59e0b;font-size:0.58rem">★</span>':''}</div>`).join('');
     const more=item.cands.length>4?`<div style="font-size:0.58rem;color:#334155;padding:2px 0">+${item.cands.length-4} more</div>`:'';
-    return `<div class="cn ${cls}" data-cn-nav="${item.setIdx}"><div class="cn-name">${item.setName} ${vsBadge}<span class="cn-badge ${badgeCls}">${badgeText}</span></div><div class="cn-type">${item.type}</div>${item.after===0?'<div class="cn-no-cands">No candidates will remain</div>':`<div class="cn-cands">${candsHtml}${more}</div>`}</div>`;
+    return `<div class="cn ${cls}" data-cn-nav="${item.setIdx}"><div class="cn-name">${esc(item.setName)} ${vsBadge}<span class="cn-badge ${badgeCls}">${badgeText}</span></div><div class="cn-type">${esc(item.type)}</div>${item.after===0?'<div class="cn-no-cands">No candidates will remain</div>':`<div class="cn-cands">${candsHtml}${more}</div>`}</div>`;
   }
   let html='';
   if(critical.length) html+=`<div class="cn-sec-label crit">🔴 Critical (${critical.length})</div>${critical.map(makeCN).join('')}`;
@@ -1387,7 +1395,7 @@ document.getElementById('st-locked-stat').addEventListener('click',()=>{
     const s=SET_MAP[parseInt(si)];
     return `<div class="modal-item">
       <span class="cc-tier tier-${lk.tier}" style="font-size:0.65rem;padding:2px 7px">${lk.tier}</span>
-      <div class="modal-item-name">${lk.playerName}<div class="modal-item-sub">${s?.name}</div></div>
+      <div class="modal-item-name">${esc(lk.playerName)}<div class="modal-item-sub">${esc(s?.name)}</div></div>
       <div class="modal-item-actions">
         <button class="btn-unlock" data-unlock="${si}" onclick="unlockCard(${parseInt(si)});document.getElementById('stat-modal').classList.remove('open')">Unlock</button>
       </div>
@@ -1399,8 +1407,8 @@ document.getElementById('st-locked-stat').addEventListener('click',()=>{
 document.getElementById('st-vs-stat').addEventListener('click',()=>{
   const rows=SETS.filter(s=>isVS(s)).map(s=>{
     const st=getSetStatus(s.id);
-    const statusStr=st==='locked'?`✓ ${locks[s.id].playerName}`:st==='critical'?'🔴 Critical':st==='predecided'?`⚡ 1 option`:st==='passed'?'Passed':`${availCands(s.id).length} available`;
-    return `<div class="modal-item"><div class="modal-item-name">${s.name}<div class="modal-item-sub" style="color:${st==='locked'?'#4ade80':st==='critical'?'#f87171':'#475569'}">${statusStr}</div></div></div>`;
+    const statusStr=st==='locked'?`✓ ${esc(locks[s.id].playerName)}`:st==='critical'?'🔴 Critical':st==='predecided'?`⚡ 1 option`:st==='passed'?'Passed':`${availCands(s.id).length} available`;
+    return `<div class="modal-item"><div class="modal-item-name">${esc(s.name)}<div class="modal-item-sub" style="color:${st==='locked'?'#4ade80':st==='critical'?'#f87171':'#475569'}">${statusStr}</div></div></div>`;
   }).join('');
   openStatModal(`Vintage Sampler Sets`, rows);
 });
@@ -1408,8 +1416,8 @@ document.getElementById('st-vs-stat').addEventListener('click',()=>{
 document.getElementById('st-ts-stat').addEventListener('click',()=>{
   const rows=SETS.filter(s=>isTS(s)).map(s=>{
     const st=getSetStatus(s.id);
-    const statusStr=st==='locked'?`✓ ${locks[s.id].playerName}`:st==='critical'?'🔴 Critical':st==='predecided'?`⚡ 1 option`:st==='passed'?'Passed':`${availCands(s.id).length} available`;
-    return `<div class="modal-item"><div class="modal-item-name">${s.name}<div class="modal-item-sub" style="color:${st==='locked'?'#4ade80':st==='critical'?'#f87171':'#475569'}">${statusStr}</div></div></div>`;
+    const statusStr=st==='locked'?`✓ ${esc(locks[s.id].playerName)}`:st==='critical'?'🔴 Critical':st==='predecided'?`⚡ 1 option`:st==='passed'?'Passed':`${availCands(s.id).length} available`;
+    return `<div class="modal-item"><div class="modal-item-name">${esc(s.name)}<div class="modal-item-sub" style="color:${st==='locked'?'#4ade80':st==='critical'?'#f87171':'#475569'}">${statusStr}</div></div></div>`;
   }).join('');
   openStatModal(`Topps Sampler Sets`, rows);
 });
@@ -1419,19 +1427,19 @@ document.getElementById('st-top50-stat').addEventListener('click',()=>{
   const rows=top50.map(name=>{
     const st=getPlayerStatus(name);
     const wr=PI[name][0]?.war_rank;
-    const statusStr=st==='placed'?`✓ ${SET_MAP[lockedPlayers[name]]?.name?.substring(0,30)}`:st==='stranded'?'🔴 Stranded':st==='passed'?'Passed':`${availSetsForPlayer(name).length} sets available`;
-    return `<div class="modal-item"><div class="modal-item-name">#${wr} ${name}<div class="modal-item-sub" style="color:${st==='placed'?'#4ade80':st==='stranded'?'#f87171':'#475569'}">${statusStr}</div></div></div>`;
+    const statusStr=st==='placed'?`✓ ${esc(SET_MAP[lockedPlayers[name]]?.name?.substring(0,30))}`:st==='stranded'?'🔴 Stranded':st==='passed'?'Passed':`${availSetsForPlayer(name).length} sets available`;
+    return `<div class="modal-item"><div class="modal-item-name">#${wr} ${esc(name)}<div class="modal-item-sub" style="color:${st==='placed'?'#4ade80':st==='stranded'?'#f87171':'#475569'}">${statusStr}</div></div></div>`;
   }).join('');
   openStatModal('Top-50 WAR Players', rows);
 });
 
 document.getElementById('st-crit-stat').addEventListener('click',()=>{
-  const rows=SETS.filter(s=>getSetStatus(s.id)==='critical').map(s=>`<div class="modal-item"><div class="modal-item-name">${s.name}<div class="modal-item-sub" style="color:#f87171">All candidates taken by other sets</div></div></div>`).join('');
+  const rows=SETS.filter(s=>getSetStatus(s.id)==='critical').map(s=>`<div class="modal-item"><div class="modal-item-name">${esc(s.name)}<div class="modal-item-sub" style="color:#f87171">All candidates taken by other sets</div></div></div>`).join('');
   openStatModal('Critical Sets', rows || '<div style="color:#4ade80;font-size:0.75rem;padding:12px">No critical sets.</div>');
 });
 
 document.getElementById('st-strand-stat').addEventListener('click',()=>{
-  const rows=Object.keys(PI).filter(n=>getPlayerStatus(n)==='stranded').map(name=>`<div class="modal-item"><div class="modal-item-name">${name}<div class="modal-item-sub" style="color:#f87171">All sets taken</div></div></div>`).join('');
+  const rows=Object.keys(PI).filter(n=>getPlayerStatus(n)==='stranded').map(name=>`<div class="modal-item"><div class="modal-item-name">${esc(name)}<div class="modal-item-sub" style="color:#f87171">All sets taken</div></div></div>`).join('');
   openStatModal('Stranded Players', rows || '<div style="color:#4ade80;font-size:0.75rem;padding:12px">No stranded players.</div>');
 });
 
@@ -1455,7 +1463,7 @@ setSearchInput.addEventListener('input',()=>{
   const q=setSearchInput.value.toLowerCase();
   if(!q){ setResults.style.display='none'; document.getElementById('ed-app-set-id').value=''; newSetFields.style.display='none'; return; }
   const matches=SETS.filter(s=>s.name.toLowerCase().includes(q)).slice(0,10);
-  setResults.innerHTML=matches.map(s=>`<div style="padding:6px 10px;font-size:0.75rem;color:#e2e8f0;cursor:pointer;border-bottom:1px solid #1e2535" data-set-id="${s.id}" data-set-name="${s.name}">${s.name}</div>`).join('');
+  setResults.innerHTML=matches.map(s=>`<div style="padding:6px 10px;font-size:0.75rem;color:#e2e8f0;cursor:pointer;border-bottom:1px solid #1e2535" data-set-id="${s.id}" data-set-name="${esc(s.name)}">${esc(s.name)}</div>`).join('');
   setResults.style.display=matches.length?'block':'none';
   setResults.querySelectorAll('[data-set-id]').forEach(el=>{
     el.addEventListener('click',()=>{
@@ -1761,8 +1769,8 @@ function openRankerPlayerModal(playerName) {
     byTier[tier].forEach(a => {
       html += `<tr>
         <td><span class="cc-tier tier-${tier}" style="font-size:0.6rem;padding:2px 6px">${tier}</span></td>
-        <td style="color:#e2e8f0">${a.set}</td>
-        <td style="color:#475569;font-size:0.65rem">${a.type}</td>
+        <td style="color:#e2e8f0">${esc(a.set)}</td>
+        <td style="color:#475569;font-size:0.65rem">${esc(a.type)}</td>
         <td>${a.first_tcs ? '<span class="cc-tag ftcs" style="font-size:0.55rem">★ First TCS</span>' : ''}</td>
       </tr>`;
     });
@@ -1803,14 +1811,14 @@ function renderRanker() {
       (s[tier] || []).map(p => {
         const rankStr = p.war_rank ? ` (#${p.war_rank})` : '';
         const star = p.first_tcs ? '<span style="color:#f59e0b;font-size:0.6em;margin-left:1px">★</span>' : '';
-        return `<span class="rk-pill rk-pill-${tier}" data-rk-player="${p.name.replace(/"/g,'&quot;')}">${p.name}${rankStr}${star}</span>`;
+        return `<span class="rk-pill rk-pill-${tier}" data-rk-player="${esc(p.name)}">${esc(p.name)}${rankStr}${star}</span>`;
       })
     ).join('');
     const vs = s.vintage_sampler ? '<span class="rk-vs-badge">VS</span>' : '';
     return `<tr>
       <td class="rk-rank">${i + 1}</td>
-      <td class="rk-setname">${s.set}${vs}</td>
-      <td class="rk-settype">${s.type}</td>
+      <td class="rk-setname">${esc(s.set)}${vs}</td>
+      <td class="rk-settype">${esc(s.type)}</td>
       <td class="rk-score">${s.score.toFixed(4)}</td>
       <td><div class="rk-pills">${pills}</div></td>
     </tr>`;
